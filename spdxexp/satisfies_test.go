@@ -272,6 +272,21 @@ func TestValidateAndNormalizeLicensesWithOptions_FailComplexExpressions(t *testi
 	}
 }
 
+func TestValidateAndNormalizeLicensesWithOptions_ExceptionOperatorCase(t *testing.T) {
+	valid := "gpl-2.0-only WITH bison-exception-2.2"
+	invalid := []string{
+		"gpl-2.0-only with bison-exception-2.2",
+		"gpl-2.0-only WiTh bison-exception-2.2",
+		"MIT OR (gpl-2.0-only with bison-exception-2.2)",
+	}
+	licenses := append([]string{valid}, invalid...)
+	for _, options := range []ValidateLicensesOptions{{}, {FailComplexExpressions: true}} {
+		normalized, rejected := ValidateAndNormalizeLicensesWithOptions(licenses, options)
+		assert.Equal(t, []string{"GPL-2.0-only WITH Bison-exception-2.2"}, normalized)
+		assert.Equal(t, invalid, rejected)
+	}
+}
+
 func TestValidateAndNormalizeLicensesWithOptions_MalformedTrailingTokens(t *testing.T) {
 	licenses := []string{"(", "((", "MIT OR (", "DocumentRef-spdx-tool-1.2:"}
 

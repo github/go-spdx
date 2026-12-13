@@ -103,7 +103,7 @@ func ValidateAndNormalizeLicensesWithOptions(licenses []string, options Validate
 		}
 
 		if !isAtomic {
-			if hasException, licensePart, exceptionPart := isLicenseWithException(license); hasException {
+			if licensePart, operator, exceptionPart := licenseExceptionParts(license); operator == "WITH" {
 				// matches pattern "licensePart WITH exceptionPart", so validate both parts separately
 				if ok, normalizedException := exceptionLicense(exceptionPart); ok {
 					if ok, normalizedLicense := activeLicense(licensePart); ok {
@@ -188,7 +188,7 @@ func Satisfies(testExpression string, allowedList []string) (bool, error) {
 	}
 
 	// if test expression is a single license with exception, check it now to avoid the overhead of parsing
-	if hasException, licensePart, exceptionPart := isLicenseWithException(testExpression); hasException {
+	if licensePart, operator, exceptionPart := licenseExceptionParts(testExpression); strings.EqualFold(operator, "WITH") {
 		// matches pattern "licensePart WITH exceptionPart", so validate both parts separately
 		if ok, _ := activeLicense(licensePart); ok {
 			if ok, _ := exceptionLicense(exceptionPart); ok {
@@ -255,17 +255,14 @@ func isAtomicLicense(testExpression string) bool {
 	return !strings.Contains(testExpression, " ")
 }
 
-// isException checks if the test expression contains two licenses separated by WITH
-// (e.g. "GPL-2.0-or-later WITH Bison-exception-2.2").
-// NOTE: Caller should trim the test expression before calling this function to avoid false
-// negatives (e.g. " MIT " would not be considered a single license).
-func isLicenseWithException(testExpression string) (bool, string, string) {
-	// split by " " and check if there are exactly 3 parts and the middle part is "WITH"
+// licenseExceptionParts splits a potential exception expression without changing
+// the operator's case. Validation and allow-list matching differ on operator case.
+func licenseExceptionParts(testExpression string) (license, operator, exception string) {
 	parts := strings.Fields(testExpression)
-	if len(parts) == 3 && strings.EqualFold(parts[1], "WITH") {
-		return true, parts[0], parts[2]
+	if len(parts) == 3 {
+		return parts[0], parts[1], parts[2]
 	}
-	return false, "", ""
+	return "", "", ""
 }
 
 // isCompatible checks if expressionPart is compatible with allowed list.

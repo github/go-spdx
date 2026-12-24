@@ -1,9 +1,14 @@
 package spdxexp
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -702,6 +707,37 @@ func TestSatisfies(t *testing.T) {
 			assert.Equal(t, test.err, err)
 			assert.Equal(t, test.satisfied, satisfied)
 		})
+	}
+}
+
+func TestSatisfiesLongExpressionDoesNotHang(t *testing.T) {
+	if os.Getenv("GO_SPDX_SATISFIES_LONG_CHILD") == "1" {
+		satisfied, err := Satisfies(kernelHeadersLicense, expectedKernelHeadersLicenses)
+		assert.NoError(t, err)
+		assert.True(t, satisfied)
+
+		// Zlib is required by the expression, so it is not satisfied without it
+		withoutZlib := slices.DeleteFunc(slices.Clone(expectedKernelHeadersLicenses), func(license string) bool {
+			return license == "Zlib"
+		})
+		satisfied, err = Satisfies(kernelHeadersLicense, withoutZlib)
+		assert.NoError(t, err)
+		assert.False(t, satisfied)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	// #nosec G204 G702 -- safe in tests: re-executes current test binary with fixed arg
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run", "^TestSatisfiesLongExpressionDoesNotHang$")
+	cmd.Env = append(os.Environ(), "GO_SPDX_SATISFIES_LONG_CHILD=1")
+	output, err := cmd.CombinedOutput()
+	if ctx.Err() == context.DeadlineExceeded {
+		t.Fatalf("Satisfies timed out on long expression: %s", output)
+	}
+	if err != nil {
+		t.Fatalf("child process failed: %v\n%s", err, output)
 	}
 }
 

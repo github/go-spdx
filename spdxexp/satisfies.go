@@ -212,17 +212,7 @@ func Satisfies(testExpression string, allowedList []string) (bool, error) {
 	}
 	sortAndDedup(allowedNodes)
 
-	expandedExpression := expressionNode.expand(true)
-
-	for _, expressionPart := range expandedExpression {
-		if isCompatible(expressionPart, allowedNodes) {
-			// return once any expressionPart is compatible with the allow list
-			// * each part is an array of licenses that are ANDed, meaning all have to be on the allowedList
-			// * the parts are ORed, meaning only one of the parts need to be compatible
-			return true, nil
-		}
-	}
-	return false, nil
+	return expressionNode.isSatisfiedBy(allowedNodes), nil
 }
 
 // stringsToNodes converts an array of single license strings to to an array of license nodes.
@@ -268,26 +258,28 @@ func isLicenseWithException(testExpression string) (bool, string, string) {
 	return false, "", ""
 }
 
-// isCompatible checks if expressionPart is compatible with allowed list.
-// Expression part is an array of licenses that are ANDed together.
-// Allowed is an array of licenses that can fulfill the expression.
-func isCompatible(expressionPart, allowed []*node) bool {
-	for _, expLicense := range expressionPart {
-		compatible := false
-		for _, allowedLicense := range allowed {
-			nodes := &nodePair{firstNode: expLicense, secondNode: allowedLicense}
-			if nodes.licensesAreCompatible() || nodes.licenseRefsAreCompatible() {
-				compatible = true
-				break
-			}
-		}
-		if !compatible {
-			// no compatible license found for one of the required licenses
-			return false
+// isSatisfiedBy checks if the allowed licenses satisfy the expression.
+//   - an AND expression needs both sides to be satisfied
+//   - an OR expression needs at least one side to be satisfied
+//   - a license or license ref needs a compatible license in the allowed list
+//
+// It walks the tree instead of using expand, because the number of expanded parts doubles
+// with every "(A OR B)" that is ANDed to the expression.
+func (n *node) isSatisfiedBy(allowed []*node) bool {
+	if n.isAndExpression() {
+		return n.left().isSatisfiedBy(allowed) && n.right().isSatisfiedBy(allowed)
+	}
+	if n.isOrExpression() {
+		return n.left().isSatisfiedBy(allowed) || n.right().isSatisfiedBy(allowed)
+	}
+
+	for _, allowedLicense := range allowed {
+		nodes := &nodePair{firstNode: n, secondNode: allowedLicense}
+		if nodes.licensesAreCompatible() || nodes.licenseRefsAreCompatible() {
+			return true
 		}
 	}
-	// found a compatible license in test for each required license
-	return true
+	return false
 }
 
 // expand will expand the given expression into an equivalent array representing ANDed licenses

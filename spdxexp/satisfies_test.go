@@ -29,6 +29,11 @@ func TestValidateLicenses(t *testing.T) {
 			"LGPL-2.1-only OR MIT OR BSD-3-Clause",
 			"GPL-2.0-or-later WITH Bison-exception-2.2",
 		}, false, []string{"MIT AND APCHE-2.0"}},
+		{"-or-later not in the license list next to a closing parenthesis", []string{
+			"(MIT OR Apache-2.0-or-later)",
+			"(MIT OR Apache-2.0-or-later) AND ISC",
+			"Apache-2.0-or-later)",
+		}, false, []string{"Apache-2.0-or-later)"}},
 		{"Empty string is invalid", []string{""}, false, []string{""}},
 	}
 
@@ -585,6 +590,7 @@ func TestSatisfies(t *testing.T) {
 		{"! Apache-1.0 satisfies [Apache-2.0-or-later]", "Apache-1.0", []string{"Apache-2.0-or-later"}, false, nil},
 		{"Apache-2.0 satisfies [Apache-2.0-or-later]", "Apache-2.0", []string{"Apache-2.0-or-later"}, true, nil},
 		{"! Apache-3.0 satisfies [Apache-2.0-or-later]", "Apache-3.0", []string{"Apache-2.0-or-later"}, false, errors.New("unknown license 'Apache-3.0' at offset 0")},
+		{"(MIT OR Apache-2.0-or-later) AND ISC satisfies [Apache-2.0, ISC]", "(MIT OR Apache-2.0-or-later) AND ISC", []string{"Apache-2.0", "ISC"}, true, nil},
 
 		{"! Apache-1.0 satisfies [Apache-2.0-only]", "Apache-1.0", []string{"Apache-2.0-only"}, false, nil},
 		{"Apache-2.0 satisfies [Apache-2.0-only]", "Apache-2.0", []string{"Apache-2.0-only"}, true, nil},
